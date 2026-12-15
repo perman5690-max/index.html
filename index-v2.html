@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Robux Tournament Hub</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #0f1115; color: #fff; margin: 0; padding: 20px; }
+    .container { max-width: 800px; margin: auto; }
+    .card { background: #181b20; padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #2a2e37; }
+    h1, h2, h3 { margin-top: 0; color: #00e676; }
+    input, textarea, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: none; box-sizing: border-box; font-size: 14px; }
+    input, textarea { background: #232730; color: white; }
+    button { background: #00e676; color: #000; font-weight: bold; cursor: pointer; font-size: 15px; transition: 0.2s; }
+    button:hover { background: #00c853; }
+    button:disabled { background: #555; color: #999; cursor: not-allowed; }
+    .terms-box { background: #111317; padding: 12px; border-radius: 8px; max-height: 130px; overflow-y: auto; font-size: 13px; border: 1px solid #333; line-height: 1.5; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #2a2e37; }
+    .announcement { background: #222630; padding: 12px; border-left: 4px solid #00e676; margin-bottom: 10px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .submission-item { background: #222630; padding: 15px; margin-bottom: 12px; border-radius: 8px; }
+    .submission-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .media-preview { max-width: 100%; border-radius: 8px; margin-top: 8px; max-height: 350px; display: block; }
+    .hidden { display: none !important; }
+    .badge { background: #ffab00; color: #000; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+    .del-btn { width: auto; background: #ff5252; color: white; padding: 5px 10px; font-size: 12px; margin: 0; }
+    .del-btn:hover { background: #d50000; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- 1. LOGIN & TERMS SCREEN -->
+  <div id="authScreen" class="card">
+    <h2>🔒 Robux Tournament Login</h2>
+    <div class="terms-box">
+      <strong>Tournament Terms & Conditions:</strong><br>
+      1. Only use the login credentials assigned to you by the host.<br>
+      2. Upload clear, unedited video or photo proof of your completed tasks.<br>
+      3. Cheating, fake screenshots, or spamming uploads results in instant disqualification.<br>
+      4. Rankings are updated daily and the host's final decisions are binding.
+    </div>
+    <label style="display:flex; align-items:center; gap:8px; margin-top:12px; font-size:14px; cursor:pointer;">
+      <input type="checkbox" id="termsCheck" style="width:auto;"> I have read and accept the Terms & Conditions
+    </label>
+    <input type="email" id="emailInput" placeholder="Assigned Login ID (e.g. friend1@giveaway.com)">
+    <input type="password" id="passInput" placeholder="Assigned Password">
+    <button onclick="loginUser()">Enter Tournament</button>
+    <p id="authError" style="color:#ff5252; margin-bottom:0;"></p>
+  </div>
+
+  <!-- 2. MAIN AUTOMATIC DASHBOARD -->
+  <div id="mainApp" class="hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+      <h1 style="margin:0;">🏆 Robux Tournament</h1>
+      <button onclick="logoutUser()" style="width:auto; background:#ff5252; color:white; padding:8px 15px;">Logout</button>
+    </div>
+
+    <!-- ADMIN PANEL -->
+    <div id="adminPanel" class="card hidden" style="border-color: #ffab00;">
+      <h3>👑 Host Control Panel <span class="badge">ADMIN</span></h3>
+      <input type="text" id="newAnnouncement" placeholder="Write a new tournament announcement...">
+      <button onclick="postAnnouncement()" style="background:#ffab00;">Post Announcement</button>
+      <hr style="border-color:#333; margin:15px 0;">
+      <div style="display:flex; gap:10px;">
+        <input type="text" id="playerName" placeholder="Friend's Name (Exact)">
+        <input type="number" id="playerPoints" placeholder="Total Points (Hidden from Players)">
+      </div>
+      <button onclick="updateRank()" style="background:#ffab00;">Save / Update Player Score</button>
+    </div>
+
+    <!-- LIVE ANNOUNCEMENTS -->
+    <div class="card">
+      <h2>📢 Tournament Announcements</h2>
+      <div id="announcementsList">Loading announcements...</div>
+    </div>
+
+    <!-- AUTO-SORTED DAILY RANKINGS (POINTS HIDDEN FROM PLAYERS) -->
+    <div class="card">
+      <h2>📊 Live Daily Rankings</h2>
+      <table>
+        <thead>
+          <tr><th>Rank</th><th>Player</th><th id="pointsHeader" class="hidden">Points</th><th id="rankActionHeader" class="hidden">Action</th></tr>
+        </thead>
+        <tbody id="rankingTable"></tbody>
+      </table>
+    </div>
+
+    <!-- VIDEO & PHOTO TASK UPLOADER -->
+    <div class="card">
+      <h2>📤 Submit Task (Photo or Video)</h2>
+      <input type="text" id="taskNote" placeholder="Your Name + Which task did you complete?">
+      <input type="file" id="mediaFile" accept="image/*,video/*">
+      <button id="uploadBtn" onclick="uploadTask()">Upload Proof</button>
+      <p id="uploadStatus" style="color:#00e676; margin-bottom:0;"></p>
+    </div>
+
+    <!-- SUBMITTED PROOFS -->
+    <div id="submissionsCard" class="card hidden">
+      <h2>📥 Friend Task Submissions (Admin Only)</h2>
+      <div id="submissionsList">No uploads yet.</div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+  import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+  const SUPABASE_URL = "https://avztkbycpclrwnkzvhli.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_FR3OwOXmcGIWTBZlww7CrQ_4umig3_R";
+  const ADMIN_EMAIL = "perman5690@gmail.com";
+  const CLOUDINARY_CLOUD_NAME = "h07jfezc";
+  const CLOUDINARY_UPLOAD_PRESET = "robux_uploads";
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+  let isAdmin = false;
+  let currentUserEmail = "";
+
+  window.loginUser = async () => {
+    const errorEl = document.getElementById("authError");
+    if (!document.getElementById("termsCheck").checked) {
+      errorEl.innerText = "Please accept the Terms & Conditions first.";
+      return;
+    }
+    const email = document.getElementById("emailInput").value.trim();
+    const password = document.getElementById("passInput").value;
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      errorEl.innerText = error.message || "Invalid Login ID or Password!";
+    } else {
+      errorEl.innerText = "";
+    }
+  };
+
+  window.logoutUser = async () => {
+    await supabase.auth.signOut();
+  };
+
+  function handleUserSession(user) {
+    if (user) {
+      currentUserEmail = user.email;
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("mainApp").classList.remove("hidden");
+      isAdmin = (user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+
+      if (isAdmin) {
+        document.getElementById("adminPanel").classList.remove("hidden");
+        document.getElementById("submissionsCard").classList.remove("hidden");
+        document.getElementById("pointsHeader").classList.remove("hidden");
+        document.getElementById("rankActionHeader").classList.remove("hidden");
+        loadSubmissions();
+      } else {
+        document.getElementById("adminPanel").classList.add("hidden");
+        document.getElementById("submissionsCard").classList.add("hidden");
+        document.getElementById("pointsHeader").classList.add("hidden");
+        document.getElementById("rankActionHeader").classList.add("hidden");
+      }
+      loadAnnouncements();
+      loadRankings();
+    } else {
+      document.getElementById("authScreen").classList.remove("hidden");
+      document.getElementById("mainApp").classList.add("hidden");
+    }
+  }
+
+  const { data: { session } } = await supabase.auth.getSession();
+  handleUserSession(session?.user ?? null);
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    handleUserSession(session?.user ?? null);
+  });
+
+  window.postAnnouncement = async () => {
+    const input = document.getElementById("newAnnouncement");
+    const text = input.value.trim();
+    if (!text) return;
+    const { error } = await supabase.from("announcements").insert([{ text }]);
+    if (error) return alert("Error posting: " + error.message);
+    input.value = "";
+    loadAnnouncements();
+  };
+
+  window.deleteItem = async (tableName, idCol, idVal) => {
+    if (!confirm("Delete this item?")) return;
+    const { error } = await supabase.from(tableName).delete().eq(idCol, idVal);
+    if (error) return alert("Delete failed: " + error.message);
+    if (tableName === "announcements") loadAnnouncements();
+    if (tableName === "rankings") loadRankings();
+    if (tableName === "submissions") loadSubmissions();
+  };
+
+  async function loadAnnouncements() {
+    const { data, error } = await supabase
+      .from("announcements")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    const list = document.getElementById("announcementsList");
+    list.innerHTML = "";
+    if (error) {
+      list.textContent = "Error loading announcements.";
+      return;
+    }
+    if (!data || data.length === 0) {
+      list.textContent = "No announcements yet.";
+      return;
+    }
+    data.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "announcement";
+      const span = document.createElement("span");
+      span.textContent = item.text;
+      row.appendChild(span);
+      if (isAdmin) {
+        const btn = document.createElement("button");
+        btn.className = "del-btn";
+        btn.textContent = "Delete";
+        btn.onclick = () => deleteItem("announcements", "id", item.id);
+        row.appendChild(btn);
+      }
+      list.appendChild(row);
+    });
+  }
+
+  window.updateRank = async () => {
+    const nameInput = document.getElementById("playerName");
+    const ptsInput = document.getElementById("playerPoints");
+    const name = nameInput.value.trim();
+    const points = Number(ptsInput.value);
+
+    if (!name || isNaN(points)) return;
+
+    const { error } = await supabase
+      .from("rankings")
+      .upsert([{ name, points }], { onConflict: "name" });
+
+    if (error) return alert("Error updating rank: " + error.message);
+    nameInput.value = "";
+    ptsInput.value = "";
+    loadRankings();
+  };
+
+  async function loadRankings() {
+    const { data, error } = await supabase
+      .from("rankings")
+      .select("*")
+      .order("points", { ascending: false });
+
+    const tbody = document.getElementById("rankingTable");
+    tbody.innerHTML = "";
+    if (error) {
+      tbody.innerHTML = "<tr><td colspan='4'>Error loading rankings.</td></tr>";
+      return;
+    }
+    if (!data || data.length === 0) {
+      tbody.innerHTML = "<tr><td colspan='4'>No players ranked yet.</td></tr>";
+      return;
+    }
+    let rank = 1;
+    data.forEach(row => {
+      const tr = document.createElement("tr");
+      const tdRank = document.createElement("td");
+      tdRank.textContent = "#" + (rank++);
+      const tdName = document.createElement("td");
+      tdName.textContent = row.name;
+      tr.append(tdRank, tdName);
+
+      if (isAdmin) {
+        const tdPts = document.createElement("td");
+        const strong = document.createElement("strong");
+        strong.textContent = row.points + " pts";
+        tdPts.appendChild(strong);
+
+        const tdAct = document.createElement("td");
+        const btn = document.createElement("button");
+        btn.className = "del-btn";
+        btn.textContent = "Remove";
+        btn.onclick = () => deleteItem("rankings", "name", row.name);
+        tdAct.appendChild(btn);
+        tr.append(tdPts, tdAct);
+      }
+      tbody.appendChild(tr);
+    });
+  }
+
+  window.uploadTask = async () => {
+    const note = document.getElementById("taskNote").value.trim();
+    const fileInput = document.getElementById("mediaFile");
+    const file = fileInput.files[0];
+    const status = document.getElementById("uploadStatus");
+    const btn = document.getElementById("uploadBtn");
+
+    if (!note || !file) {
+      status.style.color = "#ff5252";
+      status.innerText = "Please enter your name/task and pick a photo or video!";
+      return;
+    }
+
+    btn.disabled = true;
+    status.style.color = "#ffab00";
+    status.innerText = "Uploading media... please wait...";
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+
+    const cloudUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`;
+
+    try {
+      const res = await fetch(cloudUrl, {
+        method: "POST",
+        body: formData
+      });
+      const cloudData = await res.json();
+
+      if (!cloudData.secure_url) throw new Error("Cloudinary upload failed");
+
+      const { error } = await supabase.from("submissions").insert([{
+        note,
+        url: cloudData.secure_url,
+        type: cloudData.resource_type,
+        user_email: currentUserEmail
+      }]);
+
+      if (error) throw error;
+
+      status.style.color = "#00e676";
+      status.innerText = "✅ Uploaded! Host will review and update your rank.";
+      document.getElementById("taskNote").value = "";
+      fileInput.value = "";
+      if (isAdmin) loadSubmissions();
+    } catch (e) {
+      status.style.color = "#ff5252";
+      status.innerText = "Upload failed: " + (e.message || "Check Cloudinary or RLS settings.");
+    }
+    btn.disabled = false;
+  };
+
+  async function loadSubmissions() {
+    const { data, error } = await supabase
+      .from("submissions")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    const box = document.getElementById("submissionsList");
+    box.innerHTML = "";
+    if (error) {
+      box.textContent = "Error loading submissions.";
+      return;
+    }
+    if (!data || data.length === 0) {
+      box.textContent = "No uploads yet.";
+      return;
+    }
+    data.forEach(s => {
+      const item = document.createElement("div");
+      item.className = "submission-item";
+
+      const header = document.createElement("div");
+      header.className = "submission-header";
+
+      const info = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = s.note + " ";
+      const small = document.createElement("small");
+      small.style.color = "#aaa";
+      small.textContent = "(" + s.user_email + ")";
+      info.append(strong, small);
+
+      const delBtn = document.createElement("button");
+      delBtn.className = "del-btn";
+      delBtn.textContent = "Delete";
+      delBtn.onclick = () => deleteItem("submissions", "id", s.id);
+
+      header.append(info, delBtn);
+      item.appendChild(header);
+
+      const tagType = s.type === "video" ? "video" : "img";
+      const media = document.createElement(tagType);
+      media.className = "media-preview";
+      media.src = s.url;
+      if (s.type === "video") media.controls = true;
+      item.appendChild(media);
+
+      box.appendChild(item);
+    });
+  }
+</script>
+
+</body>
+</html>
